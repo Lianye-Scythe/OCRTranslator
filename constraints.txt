@@ -2,15 +2,15 @@
 # Baseline: successful Windows CI build, with Linux-only pynput dependencies.
 # This constrains versions; it does not install unused packages or pin artifacts.
 altgraph==0.17.5
-certifi==2026.10.23
+certifi==2026.11.20
 charset-normalizer==3.5.2
 evdev==2.0.0; sys_platform == "linux"
 idna==3.20
-packaging==26.3
+packaging==26.4
 pefile==2024.8.26; sys_platform == "win32"
 Pillow==13.0.0
 PyInstaller==6.22.3
-pyinstaller-hooks-contrib==2026.9
+pyinstaller-hooks-contrib==2026.10
 pynput==1.8.2
 PySide6==6.12.0
 PySide6_Addons==6.12.0
