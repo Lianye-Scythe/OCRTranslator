@@ -41,6 +41,15 @@ class SettingsFormSnapshot:
 
 
 @dataclass(slots=True)
+class SettingsDraft:
+    name: str
+    previous_name: str
+    form: SettingsFormSnapshot
+    profile_names: tuple[str, ...]
+    prompt_preset_names: tuple[str, ...]
+
+
+@dataclass(slots=True)
 class ValidationIssue:
     field_key: str
     category: str

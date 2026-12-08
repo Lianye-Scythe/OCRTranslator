@@ -25,7 +25,7 @@ from ..profile_utils import (
     normalize_provider_name,
     unique_non_empty,
 )
-from ..settings_models import SettingsFormSnapshot
+from ..settings_models import SettingsDraft, SettingsFormSnapshot
 from ..settings_service import build_candidate_config, build_profile_from_snapshot, validate_profile_name as validate_profile_name_rule, validate_settings_snapshot
 
 
@@ -112,6 +112,8 @@ class MainWindowProfilesMixin:
 
     def reload_saved_config(self):
         self.config = load_config()
+        self._profile_draft = None
+        self._prompt_preset_draft = None
         if hasattr(self, "normalize_runtime_unpinned_overlay_width_state"):
             self.normalize_runtime_unpinned_overlay_width_state()
         self.load_profile_to_form(self.config.active_profile_name)
@@ -131,6 +133,21 @@ class MainWindowProfilesMixin:
         self.set_status("changes_discarded")
         self.log("Discarded unsaved changes and restored saved settings")
         return True
+
+    def capture_settings_draft(self, name: str, previous_name: str) -> SettingsDraft:
+        return SettingsDraft(
+            name,
+            previous_name,
+            self.capture_settings_snapshot(),
+            tuple(profile.name for profile in self.config.api_profiles),
+            tuple(preset.name for preset in self.config.prompt_presets),
+        )
+
+    def settings_draft_has_other_changes(self, draft: SettingsDraft) -> bool:
+        current = self.capture_settings_draft(draft.name, draft.previous_name)
+        current.form.theme_mode = draft.form.theme_mode
+        current.form.active_record_target = draft.form.active_record_target
+        return current != draft
 
     def prompt_unsaved_changes(self) -> QMessageBox.StandardButton:
         return show_custom_message_box(
@@ -564,7 +581,10 @@ class MainWindowProfilesMixin:
 
         return super().eventFilter(watched, event)
 
-    def load_profile_to_form(self, profile_name: str, *, refresh_ui: bool = True, validate_form: bool = True, mark_clean: bool = True, refresh_shell: bool = True):
+    def load_profile_to_form(
+        self, profile_name: str, *, refresh_ui: bool = True, validate_form: bool = True,
+        mark_clean: bool = True, refresh_shell: bool = True, load_shared_settings: bool = True,
+    ):
         self.stop_hotkey_recording(cancelled=False)
         self.ensure_profile_list()
         profile = self.get_profile_by_name(profile_name)
@@ -586,27 +606,10 @@ class MainWindowProfilesMixin:
             self.refresh_api_keys_editor()
             self.retry_count_spin.setValue(profile.retry_count)
             self.retry_interval_spin.setValue(profile.retry_interval)
-            self.generation_controls.load(profile, self.config.temperature)
-            self.target_language_edit.setText(self.config.target_language)
-            self.ui_language_combo.setCurrentText(self.config.ui_language)
-            self.update_theme_mode_options(getattr(self.config, "theme_mode", DEFAULT_THEME_MODE))
-            self.hotkey_edit.setText(self.config.hotkey)
-            self.selection_hotkey_edit.setText(self.config.selection_hotkey)
-            self.input_hotkey_edit.setText(self.config.input_hotkey)
-            self.overlay_font_combo.setCurrentFont(QFont(resolve_overlay_font_family(self.config.overlay_font_family, target_language=self.config.target_language)))
-            self.overlay_font_size_spin.setValue(self.config.overlay_font_size)
-            self.overlay_width_spin.setValue(self.config.overlay_width)
-            self.overlay_height_spin.setValue(self.config.overlay_height)
-            self.overlay_margin_spin.setValue(self.config.margin)
-            self.overlay_auto_expand_top_margin_spin.setValue(int(getattr(self.config, "overlay_auto_expand_top_margin", 42)))
-            self.overlay_auto_expand_bottom_margin_spin.setValue(int(getattr(self.config, "overlay_auto_expand_bottom_margin", 24)))
-            self.toast_duration_spin.setValue(float(getattr(self.config, "toast_duration_seconds", 1.5)))
-            self.stream_responses_checkbox.setChecked(bool(getattr(self.config, "stream_responses", True)))
-            self.render_markdown_checkbox.setChecked(bool(getattr(self.config, "render_markdown", False)))
-            self.debug_logging_checkbox.setChecked(bool(getattr(self.config, "debug_logging_enabled", False)))
-            self.check_updates_on_startup_checkbox.setChecked(bool(getattr(self.config, "check_updates_on_startup", False)))
-            self.close_to_tray_on_close_checkbox.setChecked(bool(getattr(self.config, "close_to_tray_on_close", False)))
-            self.update_mode_options(self.config.mode)
+            temperature = self.config.temperature if load_shared_settings else self.current_temperature()
+            self.generation_controls.load(profile, temperature)
+            if load_shared_settings:
+                self._load_shared_settings_to_form()
         finally:
             self._suppress_form_tracking = False
         if refresh_ui:
@@ -617,6 +620,30 @@ class MainWindowProfilesMixin:
             self.set_unsaved_changes(False)
         if refresh_shell and hasattr(self, "refresh_shell_state"):
             self.refresh_shell_state()
+
+    def _load_shared_settings_to_form(self):
+        config = self.config
+        self.target_language_edit.setText(config.target_language)
+        self.ui_language_combo.setCurrentText(config.ui_language)
+        self.update_theme_mode_options(getattr(config, "theme_mode", DEFAULT_THEME_MODE))
+        self.hotkey_edit.setText(config.hotkey)
+        self.selection_hotkey_edit.setText(config.selection_hotkey)
+        self.input_hotkey_edit.setText(config.input_hotkey)
+        font_family = resolve_overlay_font_family(config.overlay_font_family, target_language=config.target_language)
+        self.overlay_font_combo.setCurrentFont(QFont(font_family))
+        self.overlay_font_size_spin.setValue(config.overlay_font_size)
+        self.overlay_width_spin.setValue(config.overlay_width)
+        self.overlay_height_spin.setValue(config.overlay_height)
+        self.overlay_margin_spin.setValue(config.margin)
+        self.overlay_auto_expand_top_margin_spin.setValue(int(getattr(config, "overlay_auto_expand_top_margin", 42)))
+        self.overlay_auto_expand_bottom_margin_spin.setValue(int(getattr(config, "overlay_auto_expand_bottom_margin", 24)))
+        self.toast_duration_spin.setValue(float(getattr(config, "toast_duration_seconds", 1.5)))
+        self.stream_responses_checkbox.setChecked(bool(getattr(config, "stream_responses", True)))
+        self.render_markdown_checkbox.setChecked(bool(getattr(config, "render_markdown", False)))
+        self.debug_logging_checkbox.setChecked(bool(getattr(config, "debug_logging_enabled", False)))
+        self.check_updates_on_startup_checkbox.setChecked(bool(getattr(config, "check_updates_on_startup", False)))
+        self.close_to_tray_on_close_checkbox.setChecked(bool(getattr(config, "close_to_tray_on_close", False)))
+        self.update_mode_options(config.mode)
 
     def next_profile_name(self) -> str:
         existing = {profile.name for profile in self.config.api_profiles}
@@ -650,30 +677,36 @@ class MainWindowProfilesMixin:
         if not self.resolve_unsaved_changes():
             return
         profile = ApiProfile(name=self.next_profile_name())
+        self._profile_draft = self.capture_settings_draft(profile.name, self.config.active_profile_name)
         self.config.api_profiles.append(profile)
         self.load_profile_to_form(profile.name)
         self.set_unsaved_changes(True)
         self.log(f"Created new profile: {profile.name}")
 
     def delete_current_profile(self):
-        if not self.resolve_unsaved_changes():
-            return
         if len(self.config.api_profiles) <= 1:
             show_warning_message(self, self.tr("warning_title"), self.tr("at_least_one_profile"))
             return
         name = self.config.active_profile_name
+        draft = getattr(self, "_profile_draft", None)
+        if draft is not None and draft.name != name:
+            draft = None
         if not show_destructive_confirmation(
             self,
             self.tr("confirm_title"),
-            self.tr("confirm_delete_profile", name=name),
-            confirm_text=self.tr("delete_profile"),
+            self.tr("confirm_discard_new_profile" if draft else "confirm_delete_profile", name=name),
+            confirm_text=self.tr("discard_draft" if draft else "delete_profile"),
             cancel_text=self.tr("unsaved_changes_cancel"),
         ):
             return
-        self.ensure_profile_list()
         self.config.api_profiles = [profile for profile in self.config.api_profiles if profile.name != name]
-        self.config.active_profile_name = self.ensure_profile_list()[0].name
-        self.load_profile_to_form(self.config.active_profile_name)
+        next_name = draft.previous_name if draft and self.find_profile_by_name(draft.previous_name) else self.config.api_profiles[0].name
+        self.load_profile_to_form(next_name, mark_clean=False, load_shared_settings=False)
+        if draft:
+            self._profile_draft = None
+            self.set_unsaved_changes(self.settings_draft_has_other_changes(draft))
+            self.set_status("draft_discarded", name=name)
+            return
         self.set_unsaved_changes(True)
         self.set_status("profile_deleted", name=name)
         self.log(f"Deleted profile (pending save): {name}")
@@ -746,6 +779,8 @@ class MainWindowProfilesMixin:
             self.apply_language()
             self.load_profile_to_form(self.config.active_profile_name)
             self.load_prompt_preset_to_form(self.config.active_prompt_preset_name)
+            self._profile_draft = None
+            self._prompt_preset_draft = None
             self.restore_post_save_view_state(saved_scroll_value)
             self.set_status("language_saved" if self.config.ui_language != previous_language else "settings_saved")
             self.log(f"Saved profile: {profile.name} | provider={profile.provider} | base_url={profile.base_url}")

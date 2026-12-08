@@ -133,14 +133,13 @@ class MainWindowPromptPresetsMixin:
             image_prompt=source.image_prompt,
             text_prompt=source.text_prompt,
         )
+        self._prompt_preset_draft = self.capture_settings_draft(preset.name, self.config.active_prompt_preset_name)
         self.config.prompt_presets.append(preset)
         self.load_prompt_preset_to_form(preset.name)
         self.set_unsaved_changes(True)
         self.log(f"Created new prompt preset: {preset.name}")
 
     def delete_current_prompt_preset(self):
-        if not self.resolve_unsaved_changes():
-            return
         if self.active_prompt_preset_is_builtin():
             show_information_message(self, self.tr("warning_title"), self.tr("builtin_prompt_preset_locked"))
             return
@@ -148,18 +147,25 @@ class MainWindowPromptPresetsMixin:
             show_warning_message(self, self.tr("warning_title"), self.tr("at_least_one_prompt_preset"))
             return
         name = self.config.active_prompt_preset_name
+        draft = getattr(self, "_prompt_preset_draft", None)
+        if draft is not None and draft.name != name:
+            draft = None
         if not show_destructive_confirmation(
             self,
             self.tr("confirm_title"),
-            self.tr("confirm_delete_prompt_preset", name=name),
-            confirm_text=self.tr("delete_prompt_preset"),
+            self.tr("confirm_discard_new_prompt_preset" if draft else "confirm_delete_prompt_preset", name=name),
+            confirm_text=self.tr("discard_draft" if draft else "delete_prompt_preset"),
             cancel_text=self.tr("unsaved_changes_cancel"),
         ):
             return
         self.config.prompt_presets = [preset for preset in self.config.prompt_presets if preset.name != name]
-        presets = self.ensure_prompt_preset_list()
-        self.config.active_prompt_preset_name = presets[0].name
-        self.load_prompt_preset_to_form(self.config.active_prompt_preset_name)
+        next_name = draft.previous_name if draft and self.find_prompt_preset_by_name(draft.previous_name) else self.config.prompt_presets[0].name
+        self.load_prompt_preset_to_form(next_name, mark_clean=False)
+        if draft:
+            self._prompt_preset_draft = None
+            self.set_unsaved_changes(self.settings_draft_has_other_changes(draft))
+            self.set_status("draft_discarded", name=name)
+            return
         self.set_unsaved_changes(True)
         self.set_status("prompt_preset_deleted", name=name)
         self.log(f"Deleted prompt preset (pending save): {name}")

@@ -100,6 +100,8 @@ class MainWindow(MainWindowSettingsLayoutMixin, MainWindowLayoutMixin, MainWindo
         preload_style_sheets("main_window.qss", "translation_overlay.qss")
         self.icon = self.create_app_icon()
         self.has_unsaved_changes = False
+        self._profile_draft = None
+        self._prompt_preset_draft = None
         self._suppress_form_tracking = False
         self.api_keys_visible = False
         self.api_keys_actual_text = ""
