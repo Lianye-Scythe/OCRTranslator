@@ -28,7 +28,7 @@ class MainWindowSettingsLayoutMixin:
         scroll.setWidget(content)
 
         content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(10, 4, 12, 16)
+        content_layout.setContentsMargins(4, 4, 6, 16)
         content_layout.setSpacing(32)
 
         self._build_connection_section(content_layout)

@@ -81,7 +81,8 @@ class MessageBoxHelperTests(unittest.TestCase):
                 try:
                     for key in (Qt.Key_Return, Qt.Key_Escape):
                         def cancel(dialog):
-                            focus = self.app.focusWidget()
+                            focus = dialog.focusWidget()
+                            self.assertIsNotNone(focus)
                             self.assertEqual(focus.text(), "Cancel")
                             QTest.keyClick(focus, key)
 
