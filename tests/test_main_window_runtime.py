@@ -148,13 +148,13 @@ class MainWindowRuntimeTests(unittest.TestCase):
         window.handle_error = Mock()
         window.set_unsaved_changes = Mock(side_effect=lambda dirty: setattr(window, "has_unsaved_changes", bool(dirty)))
 
-        with patch("app.ui.main_window_profiles.save_config") as mock_save_config:
+        with patch("app.ui.main_window_profiles.save_theme_mode") as mock_save_theme:
             result = window.auto_save_theme_mode()
 
         self.assertTrue(result)
         self.assertEqual(window.config.theme_mode, "dark")
         self.assertFalse(window.has_unsaved_changes)
-        mock_save_config.assert_called_once_with(window.config)
+        mock_save_theme.assert_called_once_with("dark")
         window.set_unsaved_changes.assert_called_once_with(False)
 
     def test_auto_save_theme_mode_preserves_existing_unsaved_changes(self):
@@ -167,7 +167,7 @@ class MainWindowRuntimeTests(unittest.TestCase):
         window.handle_error = Mock()
         window.set_unsaved_changes = Mock(side_effect=lambda dirty: setattr(window, "has_unsaved_changes", bool(dirty)))
 
-        with patch("app.ui.main_window_profiles.save_config"):
+        with patch("app.ui.main_window_profiles.save_theme_mode"):
             self.assertTrue(window.auto_save_theme_mode())
         self.assertTrue(window.has_unsaved_changes)
 
@@ -1071,7 +1071,7 @@ class MainWindowRuntimeTests(unittest.TestCase):
         self.assertFalse(window.target_language_edit.enabled)
         self.assertFalse(window.prompt_preset_combo.enabled)
         self.assertFalse(window.close_to_tray_on_close_checkbox.enabled)
-        self.assertFalse(window.theme_mode_switch.enabled)
+        self.assertTrue(window.theme_mode_switch.enabled)
         self.assertTrue(window.hero_tray_button.enabled)
         self.assertFalse(window.profile_combo.enabled)
         self.assertFalse(window.tray_capture_action.enabled)

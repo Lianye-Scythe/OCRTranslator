@@ -40,6 +40,7 @@ from .main_window_prompts import MainWindowPromptPresetsMixin
 from .main_window_profiles import MainWindowProfilesMixin
 from .main_window_hotkeys import MainWindowHotkeysMixin
 from .selection_overlay import SelectionOverlay
+from .style_utils import preload_style_sheets
 
 
 class MainWindow(MainWindowSettingsLayoutMixin, MainWindowLayoutMixin, MainWindowPromptPresetsMixin, MainWindowHotkeysMixin, MainWindowProfilesMixin, QMainWindow):
@@ -95,8 +96,12 @@ class MainWindow(MainWindowSettingsLayoutMixin, MainWindowLayoutMixin, MainWindo
         self._style_hints = QGuiApplication.instance().styleHints() if QGuiApplication.instance() else None
         self._form_provider = normalize_provider_name(self.config.api_profiles[0].provider if self.config.api_profiles else "gemini")
         set_theme_mode(getattr(self.config, "theme_mode", "system"))
+        # The app can outlive the packaged resources in the Windows temp directory.
+        preload_style_sheets("main_window.qss", "translation_overlay.qss")
         self.icon = self.create_app_icon()
         self.has_unsaved_changes = False
+        self._profile_draft = None
+        self._prompt_preset_draft = None
         self._suppress_form_tracking = False
         self.api_keys_visible = False
         self.api_keys_actual_text = ""
@@ -1006,7 +1011,6 @@ class MainWindow(MainWindowSettingsLayoutMixin, MainWindowLayoutMixin, MainWindo
             "target_language_edit",
             "ui_language_combo",
             "hotkey_edit",
-            "theme_mode_switch",
             "hotkey_record_button",
             "selection_hotkey_edit",
             "selection_hotkey_record_button",

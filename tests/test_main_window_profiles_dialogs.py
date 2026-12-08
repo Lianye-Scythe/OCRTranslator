@@ -1,18 +1,98 @@
 import sys
 import types
 import unittest
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 if "pynput" not in sys.modules:
     pynput_stub = types.ModuleType("pynput")
     pynput_stub.keyboard = types.SimpleNamespace(Listener=object)
     sys.modules["pynput"] = pynput_stub
 
+from app.models import ApiProfile, AppConfig, PromptPreset, default_prompt_presets
+from app.ui.main_window import MainWindow
 from app.ui.main_window_profiles import MainWindowProfilesMixin
+
+
+class SettingsDraftDeletionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        config = AppConfig(
+            api_profiles=[ApiProfile(name="First"), ApiProfile(name="Current")],
+            active_profile_name="Current",
+            prompt_presets=[*default_prompt_presets(), PromptPreset(name="Custom", builtin_id="")],
+            active_prompt_preset_name="Custom",
+            ui_language="en",
+        )
+        self.enterContext(patch("app.ui.main_window.load_config", side_effect=lambda: deepcopy(config)))
+        self.enterContext(patch("app.services.instance_server.InstanceServerService.setup"))
+        self.enterContext(patch.object(MainWindow, "schedule_idle_prewarm"))
+        self.window = MainWindow()
+        self.addCleanup(self.window.deleteLater)
+
+    def test_discarding_new_profile_restores_previous_selection_and_clears_dirty_state(self):
+        self.window.new_profile_button.click()
+        draft_name = self.window.config.active_profile_name
+        with patch.object(self.window, "prompt_unsaved_changes") as unsaved, patch(
+            "app.ui.main_window_profiles.show_destructive_confirmation", return_value=True
+        ) as confirm:
+            self.window.delete_profile_button.click()
+
+        unsaved.assert_not_called()
+        confirm.assert_called_once()
+        self.assertIn(draft_name, confirm.call_args.args[2])
+        self.assertEqual(confirm.call_args.kwargs["confirm_text"], "Discard Draft")
+        self.assertEqual(self.window.config.active_profile_name, "Current")
+        self.assertEqual([profile.name for profile in self.window.config.api_profiles], ["First", "Current"])
+        self.assertFalse(self.window.has_unsaved_changes)
+
+    def test_discarding_a_draft_preserves_edits_outside_the_draft(self):
+        for item, button_path, create_button, delete_button in (
+            ("profile", "app.ui.main_window_profiles", self.window.new_profile_button, self.window.delete_profile_button),
+            ("prompt preset", "app.ui.main_window_prompts", self.window.new_prompt_preset_button, self.window.delete_prompt_preset_button),
+        ):
+            with self.subTest(item=item), patch(
+                f"{button_path}.show_destructive_confirmation", return_value=True
+            ) as confirm:
+                create_button.click()
+                self.window.target_language_edit.setText("Japanese")
+                delete_button.click()
+                confirm.assert_called_once()
+                self.assertEqual(self.window.target_language_edit.text(), "Japanese")
+                self.assertTrue(self.window.has_unsaved_changes)
+                self.window.target_language_edit.setText(self.window.config.target_language)
+                self.window.set_unsaved_changes(False)
+        self.assertEqual(self.window.config.active_prompt_preset_name, "Custom")
+
+    def test_cancelling_draft_deletion_leaves_the_draft_selected(self):
+        self.window.new_profile_button.click()
+        draft_name = self.window.config.active_profile_name
+        with patch("app.ui.main_window_profiles.show_destructive_confirmation", return_value=False):
+            self.window.delete_profile_button.click()
+        self.assertEqual(self.window.config.active_profile_name, draft_name)
+        self.assertTrue(self.window.has_unsaved_changes)
+
+    def test_save_and_discard_stay_visible_at_minimum_window_width(self):
+        with patch.object(MainWindow, "showEvent", QMainWindow.showEvent):
+            self.window.resize(880, 660)
+            self.window.show()
+        self.addCleanup(self.window.hide)
+        self.window.set_advanced_section_expanded(True)
+        scroll = self.window.settings_scroll
+        scroll.ensureWidgetVisible(self.window.text_prompt_edit)
+        self.app.processEvents()
+        self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+        for button in (self.window.save_button, self.window.discard_changes_button):
+            self.assertTrue(button.isVisible())
+            self.assertFalse(scroll.isAncestorOf(button))
+
 
 class MainWindowProfilesDialogTests(unittest.TestCase):
     class _EventFilterBase:
@@ -51,7 +131,7 @@ class MainWindowProfilesDialogTests(unittest.TestCase):
 
         self.assertEqual(result, QMessageBox.Cancel)
         mock_dialog.assert_called_once()
-        self.assertTrue(mock_dialog.call_args.kwargs["center_text"])
+        self.assertEqual(mock_dialog.call_args.kwargs["tone"], "warning")
 
     def test_reload_saved_config_reapplies_saved_hotkeys(self):
         window = MainWindowProfilesMixin.__new__(MainWindowProfilesMixin)

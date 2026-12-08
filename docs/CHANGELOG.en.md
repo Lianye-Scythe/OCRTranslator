@@ -6,6 +6,17 @@ This file records important OCRTranslator changes.
 
 ## [Unreleased]
 
+## [1.0.18] - 2026-12-09
+
+### Fixed
+- Keep profile and prompt preset deletion pointed at the selected item. Discarding a new draft asks once and preserves other unsaved changes.
+- Use a consistent confirmation layout with centered warning icons and room for longer English button labels. When a deletion dialog opens, Enter and Esc both cancel.
+- Load the main window and overlay styles at startup so theme switching still works if Windows temporary resources disappear. Switching saves only the theme preference and works during background operations.
+
+### Changed
+- Keep Save Settings and Discard visible in a fixed settings footer, and adjust profile and prompt preset selectors for narrow windows.
+- Update PySide6 to 6.12.1 and refresh related Python dependencies while preserving numeric field alignment.
+
 ## [1.0.17] - 2026-11-07
 
 ### Fixed

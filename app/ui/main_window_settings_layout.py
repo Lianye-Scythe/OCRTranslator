@@ -4,13 +4,14 @@ from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabe
 
 from .focus_utils import install_mouse_click_focus_clear_many
 from .font_utils import resolve_overlay_font_family
-from .ime_aware_text_edit import ImeAwarePlainTextEdit
 from .main_window_layout import ScrollSafeComboBox, ScrollSafeDoubleSpinBox, ScrollSafeFontComboBox, ScrollSafeSpinBox
 from .generation_controls import GenerationControls
+from .multiline_field import MultilineField
 
 
 class MainWindowSettingsLayoutMixin:
     def _build_settings_tab(self):
+        self._multiline_editor_surfaces = {}
         layout = QVBoxLayout(self.settings_tab)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -27,13 +28,13 @@ class MainWindowSettingsLayoutMixin:
         scroll.setWidget(content)
 
         content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(10, 4, 12, 48)
+        content_layout.setContentsMargins(4, 4, 6, 16)
         content_layout.setSpacing(32)
 
         self._build_connection_section(content_layout)
         self._build_translation_section(content_layout)
         self._build_advanced_section(content_layout)
-        self._multiline_editor_surfaces = getattr(self, "_multiline_editor_surfaces", {})
+        layout.addWidget(self._build_settings_commit_bar())
         self._install_settings_button_focus_clear()
         self._connect_settings_form_signals()
 
@@ -77,24 +78,15 @@ class MainWindowSettingsLayoutMixin:
         self.connection_intro_label.setWordWrap(True)
         connection_layout.addWidget(self.connection_intro_label)
 
-        selector_shell = QFrame()
-        selector_shell.setObjectName("InlinePanel")
-        selector_layout = QHBoxLayout(selector_shell)
-        selector_layout.setContentsMargins(14, 14, 14, 14)
-        selector_layout.setSpacing(10)
-
         self.profile_selector_label = QLabel()
-        self.profile_selector_label.setObjectName("FieldLabel")
         self.profile_combo = ScrollSafeComboBox()
         self.profile_combo.currentTextChanged.connect(self.on_profile_selected)
         self.new_profile_button = self.create_button(self.create_new_profile, accent=False, compact=True)
         self.delete_profile_button = self.create_button(self.delete_current_profile, accent=False, danger=True, compact=True)
 
-        selector_layout.addWidget(self.profile_selector_label)
-        selector_layout.addWidget(self.profile_combo, 1)
-        selector_layout.addWidget(self.new_profile_button)
-        selector_layout.addWidget(self.delete_profile_button)
-        connection_layout.addWidget(selector_shell)
+        connection_layout.addWidget(self._build_settings_selector(
+            self.profile_selector_label, self.profile_combo, self.new_profile_button, self.delete_profile_button,
+        ))
 
         api_grid = QGridLayout()
         api_grid.setHorizontalSpacing(16)
@@ -113,6 +105,8 @@ class MainWindowSettingsLayoutMixin:
         self.model_label = QLabel()
         self.model_combo = ScrollSafeComboBox()
         self.model_combo.setEditable(True)
+        self.model_combo.setSizeAdjustPolicy(ScrollSafeComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.model_combo.setMinimumContentsLength(10)
         self.retry_count_label = QLabel()
         self.retry_count_spin = ScrollSafeSpinBox()
         self.retry_count_spin.setRange(0, 10)
@@ -132,9 +126,6 @@ class MainWindowSettingsLayoutMixin:
         api_grid.addWidget(self.create_field_block(self.retry_interval_label, self.retry_interval_spin), 3, 1)
         api_grid.addWidget(self._build_api_keys_panel(), 4, 0, 1, 2)
 
-        action_row = QHBoxLayout()
-        action_row.setSpacing(10)
-
         runtime_actions_shell = QFrame()
         runtime_actions_shell.setObjectName("ActionClusterPanel")
         runtime_actions_layout = QHBoxLayout(runtime_actions_shell)
@@ -144,26 +135,10 @@ class MainWindowSettingsLayoutMixin:
         self.fetch_models_button = self.create_button(self.fetch_models, accent=False, compact=True)
         self.test_button = self.create_button(self.test_profile, accent=False, compact=True)
         self.cancel_button = self.create_button(self.cancel_background_operation, accent=False, warning=True, compact=True)
-        self.discard_changes_button = self.create_button(self.discard_unsaved_changes, secondary=True, compact=True)
-        self.save_button = self.create_button(self.save_settings, accent=True, compact=True)
-
-        for button in [self.fetch_models_button, self.test_button, self.cancel_button]:
+        for button in (self.fetch_models_button, self.test_button, self.cancel_button):
             runtime_actions_layout.addWidget(button)
-
-        save_actions_shell = QFrame()
-        save_actions_shell.setObjectName("CommitPanel")
-        save_actions_layout = QHBoxLayout(save_actions_shell)
-        save_actions_layout.setContentsMargins(0, 0, 0, 0)
-        save_actions_layout.setSpacing(6)
-        self.discard_changes_button.setProperty("commitSecondary", True)
-        save_actions_layout.addWidget(self.discard_changes_button)
-        self.save_button.setProperty("commit", True)
-        save_actions_layout.addWidget(self.save_button)
-
-        action_row.addWidget(runtime_actions_shell)
-        action_row.addStretch(1)
-        action_row.addWidget(save_actions_shell)
-        connection_layout.addLayout(action_row)
+        runtime_actions_layout.addStretch(1)
+        connection_layout.addWidget(runtime_actions_shell)
 
         self.api_validation_label = QLabel()
         self.api_validation_label.setObjectName("ValidationLabel")
@@ -171,28 +146,44 @@ class MainWindowSettingsLayoutMixin:
         self.api_validation_label.hide()
         connection_layout.addWidget(self.api_validation_label)
 
-    def _register_multiline_editor_surface(self, editor: QPlainTextEdit, surface: QFrame) -> None:
-        if not hasattr(self, "_multiline_editor_surfaces"):
-            self._multiline_editor_surfaces = {}
-        self._multiline_editor_surfaces[editor] = surface
+    def _build_settings_commit_bar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("CommitPanel")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(12, 8, 12, 4)
+        layout.setSpacing(8)
+        layout.addStretch(1)
+        self.discard_changes_button = self.create_button(self.discard_unsaved_changes, secondary=True, compact=True)
+        self.discard_changes_button.setProperty("commitSecondary", True)
+        layout.addWidget(self.discard_changes_button)
+        self.save_button = self.create_button(self.save_settings, compact=True)
+        self.save_button.setProperty("commit", True)
+        layout.addWidget(self.save_button)
+        return bar
+
+    def _build_settings_selector(self, label, combo, create_button, delete_button) -> QFrame:
+        shell = QFrame()
+        shell.setObjectName("InlinePanel")
+        layout = QVBoxLayout(shell)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+        label.setObjectName("FieldLabel")
+        label.setBuddy(combo)
+        combo.setSizeAdjustPolicy(ScrollSafeComboBox.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(10)
+        layout.addWidget(label)
+        layout.addWidget(combo)
+        actions_row = QHBoxLayout()
+        actions_row.addStretch(1)
+        actions_row.addWidget(create_button)
+        actions_row.addWidget(delete_button)
+        layout.addLayout(actions_row)
+        return shell
 
     def _build_multiline_editor_surface(self, *, minimum_height: int) -> tuple[QFrame, QPlainTextEdit]:
-        surface = QFrame()
-        surface.setObjectName("MultiLineFieldSurface")
-        surface.setProperty("focused", False)
-        surface.setProperty("invalid", False)
-        layout = QVBoxLayout(surface)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        editor = ImeAwarePlainTextEdit()
-        editor.setObjectName("FramelessFieldEditor")
-        editor.setFrameShape(QFrame.NoFrame)
-        editor.setMinimumHeight(minimum_height)
-        editor.document().setDocumentMargin(10)
-        editor.installEventFilter(self)
-        layout.addWidget(editor)
-        self._register_multiline_editor_surface(editor, surface)
-        return surface, editor
+        surface = MultilineField(minimum_height=minimum_height)
+        self._multiline_editor_surfaces[surface.editor] = surface
+        return surface, surface.editor
 
     def _build_api_keys_panel(self):
         api_keys_shell = QFrame()
@@ -218,6 +209,7 @@ class MainWindowSettingsLayoutMixin:
         self.api_keys_edit.setProperty("concealed", False)
         self.api_keys_editor_surface.setProperty("concealed", False)
         self.api_keys_editor_surface.installEventFilter(self)
+        self.api_keys_edit.installEventFilter(self)
         self.api_keys_edit.viewport().installEventFilter(self)
         self.api_keys_edit.textChanged.connect(self.on_api_keys_text_changed)
         self.api_keys_hint = QLabel()
@@ -237,13 +229,9 @@ class MainWindowSettingsLayoutMixin:
         update_layout.setContentsMargins(14, 14, 14, 14)
         update_layout.setSpacing(10)
 
-        update_row = QHBoxLayout()
-        update_row.setSpacing(10)
         self.check_updates_on_startup_checkbox = QCheckBox()
         self.check_updates_on_startup_checkbox.setChecked(bool(getattr(self.config, "check_updates_on_startup", False)))
         self.check_updates_now_button = self.create_button(self.check_for_updates_now, secondary=True, compact=True)
-        update_row.addWidget(self.check_updates_on_startup_checkbox, 1)
-        update_row.addWidget(self.check_updates_now_button)
 
         self.update_check_hint_label = QLabel()
         self.update_check_hint_label.setObjectName("HintLabel")
@@ -252,8 +240,9 @@ class MainWindowSettingsLayoutMixin:
         self.update_check_hint_label.setTextFormat(Qt.AutoText)
         self.update_check_hint_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
 
-        update_layout.addLayout(update_row)
+        update_layout.addWidget(self.check_updates_on_startup_checkbox)
         update_layout.addWidget(self.update_check_hint_label)
+        update_layout.addWidget(self.check_updates_now_button, alignment=Qt.AlignRight)
         return update_shell
 
     def _build_translation_section(self, content_layout):
@@ -305,22 +294,15 @@ class MainWindowSettingsLayoutMixin:
         self.reading_validation_label.hide()
         translation_layout.addWidget(self.reading_validation_label)
 
-        prompt_selector_shell = QFrame()
-        prompt_selector_shell.setObjectName("InlinePanel")
-        prompt_selector_layout = QHBoxLayout(prompt_selector_shell)
-        prompt_selector_layout.setContentsMargins(14, 14, 14, 14)
-        prompt_selector_layout.setSpacing(10)
         self.prompt_preset_selector_label = QLabel()
-        self.prompt_preset_selector_label.setObjectName("FieldLabel")
         self.prompt_preset_combo = ScrollSafeComboBox()
         self.prompt_preset_combo.currentTextChanged.connect(self.on_prompt_preset_selected)
         self.new_prompt_preset_button = self.create_button(self.create_new_prompt_preset, accent=False, compact=True)
         self.delete_prompt_preset_button = self.create_button(self.delete_current_prompt_preset, accent=False, danger=True, compact=True)
-        prompt_selector_layout.addWidget(self.prompt_preset_selector_label)
-        prompt_selector_layout.addWidget(self.prompt_preset_combo, 1)
-        prompt_selector_layout.addWidget(self.new_prompt_preset_button)
-        prompt_selector_layout.addWidget(self.delete_prompt_preset_button)
-        translation_layout.addWidget(prompt_selector_shell)
+        translation_layout.addWidget(self._build_settings_selector(
+            self.prompt_preset_selector_label, self.prompt_preset_combo,
+            self.new_prompt_preset_button, self.delete_prompt_preset_button,
+        ))
 
         self.prompt_preset_name_label = QLabel()
         self.prompt_preset_name_edit = QLineEdit()

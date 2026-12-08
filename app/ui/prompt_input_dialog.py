@@ -1,9 +1,9 @@
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from ..app_defaults import COMMON_TARGET_LANGUAGES
-from .ime_aware_text_edit import ImeAwarePlainTextEdit
+from .multiline_field import MultilineField
 
 
 class PromptInputDialog(QDialog):
@@ -64,21 +64,10 @@ class PromptInputDialog(QDialog):
         self.target_language_edit.currentTextChanged.connect(self._refresh_target_chip)
         layout.addWidget(self.target_language_edit)
 
-        self.text_surface = QFrame()
-        self.text_surface.setObjectName("MultiLineFieldSurface")
-        self.text_surface.setProperty("focused", False)
-        self.text_surface.setProperty("invalid", False)
-        text_surface_layout = QVBoxLayout(self.text_surface)
-        text_surface_layout.setContentsMargins(0, 0, 0, 0)
-        text_surface_layout.setSpacing(0)
-        self.text_edit = ImeAwarePlainTextEdit()
-        self.text_edit.setObjectName("FramelessFieldEditor")
-        self.text_edit.setFrameShape(QFrame.NoFrame)
-        self.text_edit.document().setDocumentMargin(10)
+        self.text_surface = MultilineField()
+        self.text_edit = self.text_surface.editor
         self.text_edit.setPlaceholderText(self.app_window.tr("manual_input_placeholder"))
         self.text_edit.textChanged.connect(self._refresh_send_state)
-        self.text_edit.installEventFilter(self)
-        text_surface_layout.addWidget(self.text_edit)
         layout.addWidget(self.text_surface, 1)
 
         button_row = QHBoxLayout()
@@ -126,23 +115,3 @@ class PromptInputDialog(QDialog):
             return
         self.last_anchor_point = self.frameGeometry().center()
         super().accept()
-
-    @staticmethod
-    def _refresh_widget_style(widget):
-        if widget is None or not hasattr(widget, "style"):
-            return
-        style = widget.style()
-        if style is not None:
-            style.unpolish(widget)
-            style.polish(widget)
-        widget.update()
-
-    def eventFilter(self, watched, event):
-        if watched is getattr(self, "text_edit", None):
-            if event.type() == QEvent.Type.FocusIn:
-                self.text_surface.setProperty("focused", True)
-                self._refresh_widget_style(self.text_surface)
-            elif event.type() == QEvent.Type.FocusOut:
-                self.text_surface.setProperty("focused", False)
-                self._refresh_widget_style(self.text_surface)
-        return super().eventFilter(watched, event)
