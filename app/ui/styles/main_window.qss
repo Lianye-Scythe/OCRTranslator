@@ -347,6 +347,11 @@ QDoubleSpinBox {
     padding-right:34px;
 }
 
+QSpinBox,
+QDoubleSpinBox {
+    padding-left:0;
+}
+
 QLineEdit[invalid="true"],
 QPlainTextEdit[invalid="true"],
 QComboBox[invalid="true"],

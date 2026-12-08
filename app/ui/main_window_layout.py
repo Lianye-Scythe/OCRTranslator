@@ -57,9 +57,8 @@ class ScrollSafeSpinBox(QSpinBox):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.setFocusPolicy(Qt.StrongFocus)
-        # Reset native editor padding, then match the field's 12px inset plus border.
         self.lineEdit().setStyleSheet("border:none; padding:0; background:transparent;")
-        self.lineEdit().setTextMargins(13, 0, 0, 0)
+        self.lineEdit().setTextMargins(12, 0, 0, 0)
 
     def wheelEvent(self, event):
         if self.hasFocus():
@@ -73,7 +72,7 @@ class ScrollSafeDoubleSpinBox(QDoubleSpinBox):
         super().__init__(*args, **kwargs)
         self.setFocusPolicy(Qt.StrongFocus)
         self.lineEdit().setStyleSheet("border:none; padding:0; background:transparent;")
-        self.lineEdit().setTextMargins(13, 0, 0, 0)
+        self.lineEdit().setTextMargins(12, 0, 0, 0)
 
     def wheelEvent(self, event):
         if self.hasFocus():
