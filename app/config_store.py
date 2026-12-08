@@ -402,5 +402,20 @@ def _atomic_write_text(path: Path, content: str) -> None:
 
 
 def save_config(config: AppConfig, *, path: Path | None = None) -> None:
-    payload = json.dumps(_config_to_dict(config), ensure_ascii=False, indent=2) + "\n"
-    _atomic_write_text(Path(path) if path is not None else _resolved_config_path(), payload)
+    _write_config_payload(Path(path) if path is not None else _resolved_config_path(), _config_to_dict(config))
+
+
+def save_theme_mode(theme_mode: str) -> None:
+    path = _resolved_config_path()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        payload = _config_to_dict(_default_app_config())
+    if not isinstance(payload, dict):
+        raise ValueError("Settings file must contain a JSON object.")
+    payload["theme_mode"] = normalize_theme_mode(theme_mode)
+    _write_config_payload(path, payload)
+
+
+def _write_config_payload(path: Path, payload: dict) -> None:
+    _atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")

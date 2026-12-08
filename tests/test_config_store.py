@@ -1,12 +1,22 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from app.config_store import _config_to_dict, _migrate_legacy_config, load_config, save_config
+from app.config_store import _config_to_dict, _migrate_legacy_config, load_config, save_config, save_theme_mode
 
 
 class ConfigStoreMigrationTests(unittest.TestCase):
+    def test_save_theme_mode_only_changes_the_saved_theme(self):
+        original = {"theme_mode": "system", "api_profiles": [{"name": "Saved"}], "legacy_field": True}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch("app.config_store.CONFIG_PATH", path):
+                save_theme_mode("dark")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {**original, "theme_mode": "dark"})
+
     def test_missing_font_follows_target_language_independently_of_ui(self):
         for language, expected in (("繁體中文", "Noto Sans TC"), ("简体中文", "Noto Sans SC"), ("日本語", "Noto Sans JP"), ("English", "Noto Sans"), ("zh-Hans", "Noto Sans SC"), ("en-US", "Noto Sans")):
             for ui in ("en", "zh-CN", "zh-TW"):

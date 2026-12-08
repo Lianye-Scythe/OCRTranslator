@@ -1,9 +1,26 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from app.ui.style_utils import load_style_sheet
+from app.ui.style_utils import _style_sheet_source, load_style_sheet, preload_style_sheets
 
 
 class StyleSheetTests(unittest.TestCase):
+    def test_preloaded_styles_can_switch_themes_after_source_files_disappear(self):
+        self.addCleanup(_style_sheet_source.cache_clear)
+        self.addCleanup(load_style_sheet.cache_clear)
+        _style_sheet_source.cache_clear()
+        load_style_sheet.cache_clear()
+        with TemporaryDirectory() as directory, patch("app.ui.style_utils.resources.files", return_value=Path(directory)):
+            filenames = ("main_window.qss", "translation_overlay.qss")
+            for filename in filenames:
+                (Path(directory) / filename).write_text("color:{{window_fg}}", encoding="utf-8")
+            preload_style_sheets(*filenames)
+            for filename in filenames:
+                (Path(directory) / filename).unlink()
+                self.assertNotEqual(load_style_sheet(filename, "light"), load_style_sheet(filename, "dark"))
+
     def test_main_window_single_line_inputs_use_distinct_dark_selection_colors(self):
         style = load_style_sheet("main_window.qss", theme_name="dark")
 

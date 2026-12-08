@@ -4,7 +4,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QMessageBox
 
-from ..config_store import load_config, save_config
+from ..config_store import load_config, save_config, save_theme_mode
 from ..app_defaults import DEFAULT_THEME_MODE, PROVIDER_LABELS, normalize_theme_mode
 from .focus_utils import clear_focus_if_alive
 from .font_utils import resolve_overlay_font_family
@@ -699,14 +699,8 @@ class MainWindowProfilesMixin:
             return True
         keep_dirty = bool(getattr(self, "has_unsaved_changes", False))
         try:
-            self.config.theme_mode = selected_mode
-            save_config(self.config)
-            self.set_status("settings_saved")
-            self.log(f"Theme mode auto-saved: {selected_mode}")
-            self.set_unsaved_changes(keep_dirty)
-            return True
+            save_theme_mode(selected_mode)
         except Exception as exc:  # noqa: BLE001
-            self.config.theme_mode = previous_mode
             self._suppress_form_tracking = True
             try:
                 self.update_theme_mode_options(previous_mode)
@@ -714,6 +708,11 @@ class MainWindowProfilesMixin:
                 self._suppress_form_tracking = False
             self.handle_error(exc)
             return False
+        self.config.theme_mode = selected_mode
+        self.set_status("settings_saved")
+        self.log(f"Theme mode auto-saved: {selected_mode}")
+        self.set_unsaved_changes(keep_dirty)
+        return True
 
     def save_settings(self):
         try:
@@ -774,6 +773,5 @@ class MainWindowProfilesMixin:
     def on_theme_mode_changed(self, _value: str):
         if self.is_form_tracking_suppressed():
             return
-        self.apply_language()
-        if not self.auto_save_theme_mode():
+        if self.auto_save_theme_mode():
             self.apply_language()
