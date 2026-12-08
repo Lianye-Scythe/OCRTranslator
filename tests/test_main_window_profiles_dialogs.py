@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 if "pynput" not in sys.modules:
     pynput_stub = types.ModuleType("pynput")
@@ -79,6 +79,20 @@ class SettingsDraftDeletionTests(unittest.TestCase):
         self.assertEqual(self.window.config.active_profile_name, draft_name)
         self.assertTrue(self.window.has_unsaved_changes)
 
+    def test_save_and_discard_stay_visible_at_minimum_window_width(self):
+        with patch.object(MainWindow, "showEvent", QMainWindow.showEvent):
+            self.window.resize(880, 660)
+            self.window.show()
+        self.addCleanup(self.window.hide)
+        self.window.set_advanced_section_expanded(True)
+        scroll = self.window.settings_scroll
+        scroll.ensureWidgetVisible(self.window.text_prompt_edit)
+        self.app.processEvents()
+        self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+        for button in (self.window.save_button, self.window.discard_changes_button):
+            self.assertTrue(button.isVisible())
+            self.assertFalse(scroll.isAncestorOf(button))
+
 
 class MainWindowProfilesDialogTests(unittest.TestCase):
     class _EventFilterBase:
@@ -117,7 +131,7 @@ class MainWindowProfilesDialogTests(unittest.TestCase):
 
         self.assertEqual(result, QMessageBox.Cancel)
         mock_dialog.assert_called_once()
-        self.assertTrue(mock_dialog.call_args.kwargs["center_text"])
+        self.assertEqual(mock_dialog.call_args.kwargs["tone"], "warning")
 
     def test_reload_saved_config_reapplies_saved_hotkeys(self):
         window = MainWindowProfilesMixin.__new__(MainWindowProfilesMixin)

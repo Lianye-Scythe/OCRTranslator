@@ -160,9 +160,8 @@ class MainWindowProfilesMixin:
                 MessageBoxAction(self.tr("unsaved_changes_discard"), QMessageBox.DestructiveRole, QMessageBox.Discard, variant="danger"),
                 MessageBoxAction(self.tr("unsaved_changes_cancel"), QMessageBox.RejectRole, QMessageBox.Cancel, variant="neutral", is_escape=True),
             ],
-            preserve_initial_focus=False,
+            tone="warning",
             escape_result=QMessageBox.Cancel,
-            center_text=True,
         )
 
     def resolve_unsaved_changes(self, *, for_exit: bool = False) -> bool:
@@ -495,13 +494,8 @@ class MainWindowProfilesMixin:
 
     def _sync_multiline_editor_surface_state(self, widget, *, focused: bool | None = None, invalid: bool | None = None):
         surface = self.multiline_editor_surface_for(widget)
-        if surface is None:
-            return
-        if focused is not None:
-            surface.setProperty("focused", bool(focused))
-        if invalid is not None:
-            surface.setProperty("invalid", bool(invalid))
-        self._refresh_widget_style(surface)
+        if surface is not None:
+            surface.set_state(focused=focused, invalid=invalid)
 
     def set_widget_invalid(self, widget, invalid: bool):
         widget.setProperty("invalid", invalid)
@@ -563,12 +557,6 @@ class MainWindowProfilesMixin:
         return validation.is_valid, validation.first_error
 
     def eventFilter(self, watched, event):
-        if self.multiline_editor_surface_for(watched) is not None:
-            if event.type() == QEvent.Type.FocusIn:
-                self._sync_multiline_editor_surface_state(watched, focused=True)
-            elif event.type() == QEvent.Type.FocusOut:
-                self._sync_multiline_editor_surface_state(watched, focused=False)
-
         if self.is_hidden_api_keys_interaction_target(watched) and not getattr(self, "api_keys_visible", False):
             if event.type() in {QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick}:
                 if (
@@ -742,7 +730,6 @@ class MainWindowProfilesMixin:
             self.handle_error(exc)
             return False
         self.config.theme_mode = selected_mode
-        self.set_status("settings_saved")
         self.log(f"Theme mode auto-saved: {selected_mode}")
         self.set_unsaved_changes(keep_dirty)
         return True

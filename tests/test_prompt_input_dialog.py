@@ -71,10 +71,10 @@ class PromptInputDialogTests(unittest.TestCase):
         self.assertFalse(self.dialog.text_surface.property("focused"))
 
     def test_focus_events_toggle_dialog_multiline_surface_focus_state(self):
-        self.dialog.eventFilter(self.dialog.text_edit, QEvent(QEvent.Type.FocusIn))
+        QApplication.sendEvent(self.dialog.text_edit, QEvent(QEvent.Type.FocusIn))
         self.assertTrue(self.dialog.text_surface.property("focused"))
 
-        self.dialog.eventFilter(self.dialog.text_edit, QEvent(QEvent.Type.FocusOut))
+        QApplication.sendEvent(self.dialog.text_edit, QEvent(QEvent.Type.FocusOut))
         self.assertFalse(self.dialog.text_surface.property("focused"))
 
     def test_send_button_requires_both_text_and_target_language(self):

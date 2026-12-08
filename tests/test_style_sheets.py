@@ -38,8 +38,8 @@ class StyleSheetTests(unittest.TestCase):
     def test_message_box_tone_styles_are_present(self):
         style = load_style_sheet("main_window.qss", theme_name="dark")
 
-        self.assertIn('QMessageBox[messageBox="true"][messageBoxTone="information"] QLabel#qt_msgboxex_icon_label', style)
-        self.assertIn('QMessageBox[messageBox="true"][messageBoxTone="destructive"] QLabel#qt_msgboxex_icon_label', style)
+        self.assertIn('#MessageDialog[messageBoxTone="information"] #MessageIconBadge', style)
+        self.assertIn('#MessageDialog[messageBoxTone="destructive"] #MessageIconBadge', style)
 
     def test_api_keys_multiline_editor_uses_single_surface_focus_treatment(self):
         style = load_style_sheet("main_window.qss", theme_name="dark")

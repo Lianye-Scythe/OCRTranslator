@@ -614,6 +614,7 @@ class MainWindowLayoutMixin:
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         label_widget.setObjectName("FieldLabel")
+        label_widget.setWordWrap(True)
         layout.addWidget(label_widget)
         layout.addWidget(field_widget)
         return block
